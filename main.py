@@ -1,19 +1,21 @@
 
 import os
 import telebot
+from flask import Flask, request, abort
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = os.getenv("ADMIN_ID")
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
+RENDER_URL = os.getenv("RENDER_EXTERNAL_URL")
 
-if not TOKEN:
-    raise ValueError("BOT_TOKEN sozlanmagan!")
-
-if not ADMIN_ID:
-    raise ValueError("ADMIN_ID sozlanmagan!")
+if not all([TOKEN, ADMIN_ID, WEBHOOK_SECRET, RENDER_URL]):
+    raise ValueError("Hosting sozlamalari to‘liq emas!")
 
 ADMIN_ID = int(ADMIN_ID)
+
 bot = telebot.TeleBot(TOKEN)
+app = Flask(__name__)
 
 PRODUCTS = {
     "ff": "💎 Free Fire",
@@ -22,16 +24,14 @@ PRODUCTS = {
     "premium": "⭐ Telegram Premium"
 }
 
+
 @bot.message_handler(commands=["start"])
 def start(message):
     menu = InlineKeyboardMarkup(row_width=2)
 
     for key, name in PRODUCTS.items():
         menu.add(
-            InlineKeyboardButton(
-                name,
-                callback_data=key
-            )
+            InlineKeyboardButton(name, callback_data=key)
         )
 
     bot.send_message(
@@ -57,11 +57,7 @@ def choose_product(call):
         "O‘yin ID raqamingizni yuboring:"
     )
 
-    bot.register_next_step_handler(
-        msg,
-        receive_id,
-        product
-    )
+    bot.register_next_step_handler(msg, receive_id, product)
 
 
 def receive_id(message, product):
@@ -98,6 +94,31 @@ def receive_id(message, product):
     )
 
 
-print("Bot ishga tushmoqda...")
-bot.infinity_polling()
+@app.route("/")
+def home():
+    return "BILOL DONAT SERVICE bot ishlayapti!"
+
+
+@app.route("/webhook/" + WEBHOOK_SECRET, methods=["POST"])
+def webhook():
+    if request.headers.get(
+        "X-Telegram-Bot-Api-Secret-Token"
+    ) != WEBHOOK_SECRET:
+        abort(403)
+
+    update = telebot.types.Update.de_json(
+        request.get_data().decode("utf-8")
+    )
+
+    bot.process_new_updates([update])
+    return "OK", 200
+
+
+bot.remove_webhook()
+bot.set_webhook(
+    url=f"{RENDER_URL}/webhook/{WEBHOOK_SECRET}",
+    secret_token=WEBHOOK_SECRET
+)
+
+print("Webhook sozlandi!")
 
