@@ -1,8 +1,12 @@
 
 import os
+import logging
 import telebot
 from flask import Flask, request, abort
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = os.getenv("ADMIN_ID")
@@ -27,6 +31,8 @@ PRODUCTS = {
 
 @bot.message_handler(commands=["start"])
 def start(message):
+    logger.info("START komandasi qabul qilindi")
+
     menu = InlineKeyboardMarkup(row_width=2)
 
     for key, name in PRODUCTS.items():
@@ -43,9 +49,7 @@ def start(message):
     )
 
 
-@bot.callback_query_handler(
-    func=lambda call: call.data in PRODUCTS
-)
+@bot.callback_query_handler(func=lambda call: call.data in PRODUCTS)
 def choose_product(call):
     bot.answer_callback_query(call.id)
 
@@ -86,15 +90,21 @@ def receive_id(message, product):
         f"Telegram ID: {user.id}"
     )
 
-    bot.send_message(ADMIN_ID, admin_text)
+    try:
+        bot.send_message(ADMIN_ID, admin_text)
+        bot.send_message(
+            message.chat.id,
+            "✅ Buyurtma so‘rovingiz adminga yuborildi!"
+        )
+    except Exception:
+        logger.exception("Buyurtmani yuborishda xato")
+        bot.send_message(
+            message.chat.id,
+            "Buyurtmani yuborishda xatolik yuz berdi."
+        )
 
-    bot.send_message(
-        message.chat.id,
-        "✅ Buyurtma so‘rovingiz adminga yuborildi!"
-    )
 
-
-@app.route("/")
+@app.route("/", methods=["GET"])
 def home():
     return "BILOL DONAT SERVICE bot ishlayapti!"
 
@@ -106,13 +116,22 @@ def webhook():
     ) != WEBHOOK_SECRET:
         abort(403)
 
-    update = telebot.types.Update.de_json(
-        request.get_data().decode("utf-8")
-    )
+    try:
+        update = telebot.types.Update.de_json(
+            request.get_data().decode("utf-8")
+        )
 
-    bot.process_new_updates([update])
-    return "OK", 200
+        logger.info("Telegram update qabul qilindi")
+        bot.process_new_updates([update])
 
+        return "OK", 200
+
+    except Exception:
+        logger.exception("WEBHOOK XATOSI")
+        return "ERROR", 500
+
+
+logger.info("Webhook sozlanmoqda")
 
 bot.remove_webhook()
 bot.set_webhook(
@@ -120,5 +139,4 @@ bot.set_webhook(
     secret_token=WEBHOOK_SECRET
 )
 
-print("Webhook sozlandi!")
-
+logger.info("Webhook muvaffaqiyatli sozlandi")
