@@ -10,11 +10,11 @@ logger = logging.getLogger(__name__)
 
 TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = os.getenv("ADMIN_ID")
-WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
-RENDER_URL = os.getenv("RENDER_EXTERNAL_URL")
+SECRET = os.getenv("WEBHOOK_SECRET")
+URL = os.getenv("RENDER_EXTERNAL_URL")
 
-if not all([TOKEN, ADMIN_ID, WEBHOOK_SECRET, RENDER_URL]):
-    raise ValueError("Hosting sozlamalari to‘liq emas!")
+if not all([TOKEN, ADMIN_ID, SECRET, URL]):
+    raise ValueError("Environment sozlamalari yetishmayapti")
 
 ADMIN_ID = int(ADMIN_ID)
 
@@ -42,9 +42,7 @@ def start(message):
 
     bot.send_message(
         message.chat.id,
-        "🛍 BILOL DONAT SERVICE\n\n"
-        "Xush kelibsiz!\n"
-        "Kerakli xizmatni tanlang:",
+        "🛍 BILOL DONAT SERVICE\n\nXush kelibsiz!\nKerakli xizmatni tanlang:",
         reply_markup=menu
     )
 
@@ -57,8 +55,7 @@ def choose_product(call):
 
     msg = bot.send_message(
         call.message.chat.id,
-        f"✅ {product} tanlandi.\n\n"
-        "O‘yin ID raqamingizni yuboring:"
+        f"✅ {product} tanlandi.\nO‘yin ID raqamingizni yuboring:"
     )
 
     bot.register_next_step_handler(msg, receive_id, product)
@@ -68,18 +65,11 @@ def receive_id(message, product):
     game_id = message.text.strip() if message.text else ""
 
     if not game_id or len(game_id) > 100:
-        bot.send_message(
-            message.chat.id,
-            "ID noto‘g‘ri. /start orqali qayta boshlang."
-        )
+        bot.send_message(message.chat.id, "ID noto‘g‘ri. /start orqali qayta boshlang.")
         return
 
     user = message.from_user
-
-    username = (
-        f"@{user.username}"
-        if user.username else "Username yo‘q"
-    )
+    username = f"@{user.username}" if user.username else "Username yo‘q"
 
     admin_text = (
         "🛒 YANGI BUYURTMA\n\n"
@@ -92,16 +82,10 @@ def receive_id(message, product):
 
     try:
         bot.send_message(ADMIN_ID, admin_text)
-        bot.send_message(
-            message.chat.id,
-            "✅ Buyurtma so‘rovingiz adminga yuborildi!"
-        )
+        bot.send_message(message.chat.id, "✅ Buyurtma so‘rovingiz adminga yuborildi!")
     except Exception:
-        logger.exception("Buyurtmani yuborishda xato")
-        bot.send_message(
-            message.chat.id,
-            "Buyurtmani yuborishda xatolik yuz berdi."
-        )
+        logger.exception("Buyurtma yuborishda xato")
+        bot.send_message(message.chat.id, "Xatolik yuz berdi.")
 
 
 @app.route("/", methods=["GET"])
@@ -109,11 +93,9 @@ def home():
     return "BILOL DONAT SERVICE bot ishlayapti!"
 
 
-@app.route("/webhook/" + WEBHOOK_SECRET, methods=["POST"])
+@app.route("/webhook/" + SECRET, methods=["POST"])
 def webhook():
-    if request.headers.get(
-        "X-Telegram-Bot-Api-Secret-Token"
-    ) != WEBHOOK_SECRET:
+    if request.headers.get("X-Telegram-Bot-Api-Secret-Token") != SECRET:
         abort(403)
 
     try:
@@ -121,9 +103,11 @@ def webhook():
             request.get_data().decode("utf-8")
         )
 
-        logger.info("Telegram update qabul qilindi")
-        bot.process_new_updates([update])
+        logger.info("Update turi: message=%s, text=%s",
+                    bool(update.message),
+                    update.message.text[:30] if update.message and update.message.text else "MATN YOQ")
 
+        bot.process_new_updates([update])
         return "OK", 200
 
     except Exception:
@@ -131,12 +115,10 @@ def webhook():
         return "ERROR", 500
 
 
-logger.info("Webhook sozlanmoqda")
-
 bot.remove_webhook()
 bot.set_webhook(
-    url=f"{RENDER_URL}/webhook/{WEBHOOK_SECRET}",
-    secret_token=WEBHOOK_SECRET
+    url=f"{URL}/webhook/{SECRET}",
+    secret_token=SECRET
 )
 
 logger.info("Webhook muvaffaqiyatli sozlandi")
