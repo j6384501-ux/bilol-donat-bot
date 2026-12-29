@@ -1,10 +1,18 @@
 
 import os
+import logging
 import telebot
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 
+logging.basicConfig(level=logging.INFO)
+
 TOKEN = os.getenv("BOT_TOKEN")
-ADMIN_ID = int(os.getenv("ADMIN_ID"))
+ADMIN_ID = os.getenv("ADMIN_ID")
+
+if not TOKEN or not ADMIN_ID:
+    raise ValueError("BOT_TOKEN yoki ADMIN_ID sozlanmagan")
+
+ADMIN_ID = int(ADMIN_ID)
 
 bot = telebot.TeleBot(TOKEN, threaded=False)
 
@@ -18,12 +26,14 @@ PRODUCTS = {
 @bot.message_handler(commands=["start"])
 def start(message):
     menu = InlineKeyboardMarkup(row_width=2)
+
     for key, name in PRODUCTS.items():
         menu.add(InlineKeyboardButton(name, callback_data=key))
 
     bot.send_message(
         message.chat.id,
-        "🛍 BILOL DONAT SERVICE\n\nXush kelibsiz!\nKerakli xizmatni tanlang:",
+        "🛍 BILOL DONAT SERVICE\n\n"
+        "Xush kelibsiz!\nKerakli xizmatni tanlang:",
         reply_markup=menu
     )
 
@@ -31,16 +41,22 @@ def start(message):
 def choose_product(call):
     bot.answer_callback_query(call.id)
     product = PRODUCTS[call.data]
+
     msg = bot.send_message(
         call.message.chat.id,
         f"✅ {product} tanlandi.\nO‘yin ID raqamingizni yuboring:"
     )
+
     bot.register_next_step_handler(msg, receive_id, product)
 
 def receive_id(message, product):
     game_id = message.text.strip() if message.text else ""
+
     if not game_id or len(game_id) > 100:
-        bot.send_message(message.chat.id, "ID noto‘g‘ri. /start orqali qayta boshlang.")
+        bot.send_message(
+            message.chat.id,
+            "ID noto‘g‘ri. /start orqali qayta boshlang."
+        )
         return
 
     user = message.from_user
@@ -55,8 +71,13 @@ def receive_id(message, product):
         f"Username: {username}\n"
         f"Telegram ID: {user.id}"
     )
-    bot.send_message(message.chat.id, "✅ Buyurtma so‘rovingiz adminga yuborildi!")
 
-print("BOT ISHGA TUSHDI", flush=True)
+    bot.send_message(
+        message.chat.id,
+        "✅ Buyurtma so‘rovingiz adminga yuborildi!"
+    )
+
+print("BILOL DONAT BOT ISHGA TUSHDI!", flush=True)
+
 bot.remove_webhook()
 bot.infinity_polling(skip_pending=True, timeout=30)
